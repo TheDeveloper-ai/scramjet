@@ -251,7 +251,7 @@ export default definePackage(import.meta.dirname, {
 		test: {
 			desc: "vitest unit tests",
 			persistent: true,
-			run: (ctx) => ctx.sh`pnpm exec vitest run ${ctx.args}`,
+			run: (ctx) => ctx.sh`npx vitest run ${ctx.args}`,
 		},
 	},
 });

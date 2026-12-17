@@ -23,9 +23,9 @@ async function pack(ctx: TaskContext) {
 			if (publish) {
 				await ctx.sh({
 					cwd,
-				})`pnpm publish --access public --no-git-checks ${extra}`;
+				})`npm publish --access public ${extra}`;
 			} else {
-				await ctx.sh({ cwd })`pnpm pack`;
+				await ctx.sh({ cwd })`npm pack`;
 			}
 		}
 	} finally {
@@ -74,10 +74,10 @@ export default defineProject(import.meta.dirname, {
 			desc: "check the packed scramjet package layout (ava)",
 			persistent: true,
 			run: (ctx) =>
-				ctx.sh`pnpm exec ava tests/ci/packageValidation.js ${ctx.args}`,
+				ctx.sh`npx ava tests/ci/packageValidation.js ${ctx.args}`,
 		},
 		npm: {
-			desc: "release build of every published package, then pnpm pack (--publish to publish)",
+			desc: "release build of every published package, then npm pack (--publish to publish)",
 			deps: [
 				"core:wasm",
 				"core:build",
@@ -93,12 +93,12 @@ export default defineProject(import.meta.dirname, {
 		format: {
 			desc: "prettier --write",
 			persistent: true,
-			run: (ctx) => ctx.sh`pnpm exec prettier --write . ${ctx.args}`,
+			run: (ctx) => ctx.sh`npx prettier --write . ${ctx.args}`,
 		},
 		lint: {
 			desc: "eslint",
 			persistent: true,
-			run: (ctx) => ctx.sh`pnpm exec eslint ${ctx.args}`,
+			run: (ctx) => ctx.sh`npx eslint ${ctx.args}`,
 		},
 	},
 });

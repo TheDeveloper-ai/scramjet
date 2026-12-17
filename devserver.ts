@@ -1,89 +1,154 @@
-import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { stdout } from "node:process";
 import { execSync } from "node:child_process";
 import http from "node:http";
-import chalk from "chalk";
+import { rspack } from "@rspack/core";
 import { createServer } from "vite";
-//@ts-expect-error no typedefs
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import {
 	normalizeWebsocketUrl,
 	warnOnUrlEscape,
 	runRspack,
-	black,
-	printBanner,
 } from "./devlib.ts";
 import rspackConfig from "./rspack.config.ts";
 
-const image = await fs.readFile("./assets/scramjet-mini-noalpha.png");
+function safeGit(cmd: string, fallback: string): string {
+	try {
+		return execSync(cmd, { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] }).replace(
+			/\r?\n|\r/g,
+			""
+		);
+	} catch {
+		return fallback;
+	}
+}
 
-const commit = execSync("git rev-parse --short HEAD", {
-	encoding: "utf-8",
-}).replace(/\r?\n|\r/g, "");
-const branch = execSync("git rev-parse --abbrev-ref HEAD", {
-	encoding: "utf-8",
-}).replace(/\r?\n|\r/g, "");
+const commit = safeGit("git rev-parse --short HEAD", "local");
+const branch = safeGit("git rev-parse --abbrev-ref HEAD", "main");
 const packagejson = JSON.parse(await fs.readFile("./package.json", "utf-8"));
 const version = packagejson.version;
 
-const DEMO_PORT = process.env.DEMO_PORT || 4141;
-const WISP_PORT = process.env.WISP_PORT || 4142;
+const PORT = Number(process.env.PORT || process.env.DEMO_PORT || 3000);
+const HOST = process.env.HOST || "0.0.0.0";
+const isProd = process.argv.includes("--prod");
 
 if (process.env.VITE_WISP_URL) {
 	process.env.VITE_WISP_URL = normalizeWebsocketUrl(process.env.VITE_WISP_URL);
-} else {
-	process.env.VITE_WISP_URL = `ws://localhost:${WISP_PORT}/`;
 }
 
-const wispserver = http.createServer((req, res) => {
-	res.writeHead(200, { "Content-Type": "text/plain" });
-	res.end("wisp server js rewrite");
-});
+const demoBundles = rspackConfig.filter((cfg) =>
+	[
+		"scramjet-iife",
+		"scramjet-iife-bundled",
+		"scramjet-esmodule",
+		"scramjet-esmodule-bundled",
+		"scramjet-controller",
+		"scramjet-utils-iife",
+		"scramjet-utils-esmodule",
+	].includes(cfg.name ?? "")
+);
+
+async function runRspackOnce(configs: typeof rspackConfig) {
+	const compiler = rspack(configs);
+	const stats: any = await new Promise((resolve, reject) => {
+		compiler.run((err, result) => {
+			compiler.close((closeErr) => {
+				if (err) reject(err);
+				else if (closeErr) reject(closeErr);
+				else resolve(result);
+			});
+		});
+	});
+	const list: any[] = Array.isArray(stats?.stats) ? stats.stats : [stats];
+	for (const stat of list) {
+		if (stat.hasErrors()) {
+			console.error(stat.toString({ preset: "errors-only", colors: false }));
+		}
+	}
+}
+
 wisp.options.allow_private_ips = true;
 wisp.options.allow_loopback_ips = true;
 
-wispserver.on("upgrade", (req, socket, head) => {
-	wisp.routeRequest(req, socket, head);
-});
+if (isProd) {
+	const distDir = path.resolve("./packages/demo/dist");
+	const mimeTypes: Record<string, string> = {
+		".html": "text/html; charset=utf-8",
+		".js": "text/javascript; charset=utf-8",
+		".mjs": "text/javascript; charset=utf-8",
+		".css": "text/css; charset=utf-8",
+		".json": "application/json; charset=utf-8",
+		".png": "image/png",
+		".svg": "image/svg+xml",
+		".wasm": "application/wasm",
+		".map": "application/json",
+		".ttf": "font/ttf",
+		".woff": "font/woff",
+		".woff2": "font/woff2",
+	};
 
-wispserver.listen(Number(WISP_PORT));
+	const httpServer = http.createServer(async (req, res) => {
+		const urlPath = decodeURIComponent((req.url ?? "/").split("?")[0]);
+		let filePath = path.join(distDir, urlPath === "/" ? "index.html" : urlPath);
+		try {
+			const stat = await fs.stat(filePath);
+			if (stat.isDirectory()) {
+				filePath = path.join(filePath, "index.html");
+			}
+			const data = await fs.readFile(filePath);
+			const ext = path.extname(filePath).toLowerCase();
+			res.writeHead(200, {
+				"Content-Type": mimeTypes[ext] || "application/octet-stream",
+			});
+			res.end(data);
+		} catch {
+			try {
+				const fallback = await fs.readFile(path.join(distDir, "index.html"));
+				res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+				res.end(fallback);
+			} catch {
+				res.writeHead(404);
+				res.end("Not Found");
+			}
+		}
+	});
 
-const server = await createServer({
-	configFile: "./packages/demo/vite.config.ts",
-	root: "./packages/demo",
-	server: {
-		port: Number(DEMO_PORT),
-		strictPort: true,
-	},
-});
+	httpServer.on("upgrade", (req, socket, head) => {
+		wisp.routeRequest(req, socket, head);
+	});
 
-warnOnUrlEscape(server);
+	httpServer.listen(PORT, HOST, () => {
+		console.log(`Scramjet server listening on http://${HOST}:${PORT}/ [${branch} ${commit} ${version}]`);
+	});
+} else {
+	console.log("Building Scramjet core, controller, and utils bundles...");
+	await runRspackOnce(demoBundles);
 
-await server.listen();
+	const vite = await createServer({
+		configFile: "./packages/demo/vite.config.ts",
+		root: "./packages/demo",
+		server: {
+			middlewareMode: true,
+			hmr: false,
+			allowedHosts: true,
+		},
+	});
 
-const accent = (text: string) => chalk.hex("#f1855bff").bold(text);
-const highlight = (text: string) => chalk.hex("#fdd76cff").bold(text);
-const urlColor = (text: string) => chalk.hex("#64DFDF").underline(text);
-const note = (text: string) => chalk.hex("#CDB4DB")(text);
-const connector = chalk.hex("#8D99AE").dim("@");
+	warnOnUrlEscape(vite);
 
-const lines = [
-	black()(`${highlight("SCRAMJET DEV SERVER")}`),
-	black()(
-		`${accent("demo")} ${connector} ${urlColor(
-			`http://localhost:${DEMO_PORT}/`
-		)}`
-	),
-	black()(
-		`${accent("wisp")} ${connector} ${urlColor(
-			process.env.VITE_WISP_URL ?? ""
-		)}`
-	),
-	black()(chalk.dim(`[${branch}] ${commit} scramjet/${version}`)),
-];
+	const httpServer = http.createServer((req, res) => {
+		vite.middlewares(req, res);
+	});
 
-runRspack(rspackConfig);
+	httpServer.on("upgrade", (req, socket, head) => {
+		wisp.routeRequest(req, socket, head);
+	});
 
-printBanner(image, lines);
+	httpServer.listen(PORT, HOST, () => {
+		console.log(
+			`Scramjet dev server listening on http://${HOST}:${PORT}/ (Wisp at /wisp/) [${branch} ${commit} scramjet/${version}]`
+		);
+	});
+
+	runRspack(demoBundles);
+}

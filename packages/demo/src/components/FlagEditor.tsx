@@ -224,19 +224,25 @@ FlagEditor.style = css`
 	}
 
 	:scope.inline .toggle-button {
-		padding: 0.35em 0.7em;
-		background: #1a1a1a;
-		border: 1px solid #2a2a2a;
-		border-radius: 0;
-		font-size: 0.8em;
+		height: 28px;
+		padding: 0 10px;
+		background: #13151b;
+		border: 1px solid #262933;
+		border-radius: 7px;
+		color: #c4c9d4;
+		font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+		font-size: 12px;
+		font-weight: 500;
 		line-height: 1.2;
-		min-height: 28px;
+		white-space: nowrap;
 		display: inline-flex;
 		align-items: center;
+		gap: 4px;
 	}
 
 	:scope.inline .toggle-button:hover {
-		background: #222;
+		background: #1d2029;
+		color: #ffffff;
 	}
 
 	.toggle-button:hover {

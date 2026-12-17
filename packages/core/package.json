@@ -51,7 +51,7 @@
 		"vitest": "^4.1.11"
 	},
 	"dependencies": {
-		"@mercuryworkshop/proxy-transports": "catalog:",
+		"@mercuryworkshop/proxy-transports": "1.0.2",
 		"idb": "^8.0.3",
 		"parse-domain": "^8.2.2"
 	}

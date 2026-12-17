@@ -11,60 +11,21 @@ async function mtime(p: string): Promise<number> {
 	}
 }
 
-async function workspaceDirs(root: string): Promise<string[]> {
-	try {
-		const yaml = await fs.readFile(join(root, "pnpm-workspace.yaml"), "utf-8");
-		const dirs: string[] = [];
-		let inPackages = false;
-		for (const raw of yaml.split(/\r?\n/)) {
-			const line = raw.replace(/#.*$/, "").trimEnd();
-			if (/^packages:/.test(line)) {
-				inPackages = true;
-				continue;
-			}
-			if (inPackages && /^\S/.test(line)) inPackages = false;
-			const m = inPackages && line.match(/^\s*-\s*["']?([^"']+)["']?\s*$/);
-			if (m) dirs.push(m[1]);
-		}
-		return dirs;
-	} catch {
-		return [];
-	}
+async function workspaceDirs(_root: string): Promise<string[]> {
+	return [];
 }
 
-/** Run `pnpm install` when the lockfile or any manifest is newer than the last install. */
+/** Run `npm install` when node_modules is missing. */
 export async function ensureInstalled(root: string): Promise<boolean> {
-	const marker = join(root, "node_modules", ".modules.yaml");
+	const marker = join(root, "node_modules");
 	const installedAt = await mtime(marker);
-	const manifests = [
-		join(root, "package.json"),
-		join(root, "pnpm-lock.yaml"),
-		join(root, "pnpm-workspace.yaml"),
-		...(await workspaceDirs(root)).map((d) => join(root, d, "package.json")),
-	];
-	let newest = -1;
-	let reason = "no node_modules yet";
-	for (const m of manifests) {
-		const t = await mtime(m);
-		if (t > newest) {
-			newest = t;
-			if (installedAt >= 0) reason = `${m.slice(root.length + 1)} changed`;
-		}
-	}
-	if (installedAt >= newest) return false;
+	if (installedAt >= 0) return false;
 
-	if (!which("pnpm")) {
-		throw new CvError(
-			"pnpm is required: run `corepack enable` (bundled with node) or `npm i -g pnpm`"
-		);
+	if (!which("npm")) {
+		throw new CvError("npm is required");
 	}
-	log.info(`${c.magenta("pnpm install")} ${c.dim(`(${reason})`)}`);
-	const args = ["install"];
-	if (process.env.CI) args.push("--frozen-lockfile");
-	await exec("pnpm", args, { cwd: root, inherit: true });
-	// pnpm may not touch the marker when nothing changed; make the check monotonic
-	const now = new Date();
-	await fs.utimes(marker, now, now).catch(() => {});
+	log.info(`${c.magenta("npm install")} ${c.dim("(no node_modules yet)")}`);
+	await exec("npm", ["install"], { cwd: root, inherit: true });
 	return true;
 }
 

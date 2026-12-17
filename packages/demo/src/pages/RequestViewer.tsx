@@ -593,7 +593,7 @@ const RequestViewer: Component<
 		responseHeadersView: "pre" | "post";
 		requestHeadersView: "pre" | "post";
 		responseBodyView: "pre" | "post";
-		pluginReady: boolean;
+		hookedFrames: WeakSet<Frame>;
 		requestSeq: number;
 		listEl?: HTMLDivElement;
 		pendingListRestore?: number;
@@ -616,7 +616,7 @@ const RequestViewer: Component<
 	this.responseHeadersView ??= "post";
 	this.requestHeadersView ??= "post";
 	this.responseBodyView ??= "post";
-	this.pluginReady ??= false;
+	this.hookedFrames ??= new WeakSet();
 	this.requestSeq ??= 0;
 	this.pendingListRestore ??= undefined;
 	this.listAnchor ??= null;
@@ -812,9 +812,9 @@ const RequestViewer: Component<
 		)
 	);
 
-	const initPlugin = (frame: Frame) => {
-		if (this.pluginReady) return;
-		this.pluginReady = true;
+	const initPlugin = (frame: Frame | null | undefined) => {
+		if (!frame || this.hookedFrames.has(frame)) return;
+		this.hookedFrames.add(frame);
 		const plugin = new ScramjetPlugin("demo-request-viewer");
 		plugin.tap(frame.hooks.fetch.request, (context, props) => {
 			const id = `${Date.now()}-${++this.requestSeq}`;

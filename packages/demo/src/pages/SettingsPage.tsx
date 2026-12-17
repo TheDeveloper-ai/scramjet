@@ -103,7 +103,7 @@ const SettingsView: Component<
 						this.wispUrlInput = (e.target as HTMLInputElement).value;
 					}}
 				/>
-				<span class="hint">Example: ws://localhost:4142/</span>
+				<span class="hint">Example: ws://localhost:3000/wisp/</span>
 			</label>
 
 			<label class="field">

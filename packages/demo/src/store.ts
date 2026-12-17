@@ -9,7 +9,9 @@ export const AVAILABLE_TRANSPORTS: ReadonlyArray<{
 	{ value: "libcurl", label: "Libcurl" },
 	{ value: "epoxy", label: "Epoxy" },
 ];
-const DEFAULT_WISP_URL = import.meta.env.VITE_WISP_URL;
+const DEFAULT_WISP_URL =
+	import.meta.env.VITE_WISP_URL ||
+	`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/wisp/`;
 const DEFAULT_TRANSPORT: AvailableTransports = "libcurl";
 const DEFAULT_HOME_URL = "https://google.com";
 const DEFAULT_MAX_REQUESTS = 200;
@@ -61,6 +63,39 @@ export function normalizeHomeUrl(value: string) {
 		: `https://${trimmed}`;
 
 	return new URL(normalized).toString();
+}
+
+export function resolveNavigationInput(value: string): string | null {
+	const trimmed = value.trim();
+	if (!trimmed) return null;
+
+	if (/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(trimmed)) {
+		try {
+			return new URL(trimmed).toString();
+		} catch {
+			return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
+		}
+	}
+
+	if (!/\s/.test(trimmed)) {
+		if (/^localhost(:\d+)?(\/.*)?$/i.test(trimmed) || /^(\d{1,3}\.){3}\d{1,3}(:\d+)?(\/.*)?$/.test(trimmed)) {
+			try {
+				return new URL(`http://${trimmed}`).toString();
+			} catch {
+				// fallback to search
+			}
+		}
+
+		if (/^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+([:/?#].*)?$/.test(trimmed)) {
+			try {
+				return new URL(`https://${trimmed}`).toString();
+			} catch {
+				// fallback to search
+			}
+		}
+	}
+
+	return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
 }
 
 export function normalizeTransport(value: string): AvailableTransports {

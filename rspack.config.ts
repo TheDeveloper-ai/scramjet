@@ -16,7 +16,6 @@ import {
 } from "@rspack/core";
 import { RsdoctorRspackPlugin } from "@rsdoctor/rspack-plugin";
 import { TsCheckerRspackPlugin } from "ts-checker-rspack-plugin";
-import { getPluginHooks } from "ts-checker-rspack-plugin/lib/plugin-hooks.js";
 import type { TsCheckerRspackPluginOptions } from "ts-checker-rspack-plugin/lib/plugin-options.js";
 import { replaceTscAliasPaths } from "tsc-alias";
 import { merge } from "rspack-merge";
@@ -176,7 +175,7 @@ class TscAliasRewritePlugin {
 	}
 
 	apply(compiler: WebpackCompiler) {
-		getPluginHooks(compiler).issues.tap("TscAliasRewritePlugin", () => {
+		TsCheckerRspackPlugin.getCompilerHooks(compiler).issues.tap("TscAliasRewritePlugin", () => {
 			this.schedule();
 			return [];
 		});
